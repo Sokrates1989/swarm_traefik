@@ -22,7 +22,7 @@ services:
       - --api.insecure=true
       - --providers.docker.endpoint=unix:///var/run/docker.sock
       - --providers.docker.swarmMode=true
-      - --providers.docker.network=testnet
+      - --providers.docker.network=traefik
       - --providers.docker.exposedbydefault=false
       - --global.checkNewVersion=false
       # HTTPS.
@@ -50,7 +50,7 @@ services:
       - /gluster_storage/traefik/letsencrypt:/letsencrypt
       - /gluster_storage/traefik/traefik-public-certificates:/certificates
     networks:
-      - testnet
+      - traefik
     deploy:
       placement:
         constraints:
@@ -94,7 +94,7 @@ services:
      # A Random Cat GIF generator application
     image: mikesir87/cats:1.0
     networks:
-      - testnet
+      - traefik
     deploy:
       labels:
         - traefik.enable=true
@@ -111,6 +111,6 @@ services:
           - node.labels.name != ubuntu2204
 
 networks:
-  testnet:
+  traefik:
     external: true
     
