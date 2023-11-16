@@ -46,14 +46,14 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # HTTPS.
-      - /gluster_storage/traefik/acme.json:/acme.json
-      - /gluster_storage/traefik/letsencrypt:/letsencrypt
-      - /gluster_storage/traefik/traefik-public-certificates:/certificates
+      - ${ROOT_PATH_CONFIG}/acme.json:/acme.json
+      - ${ROOT_PATH_CONFIG}/letsencrypt:/letsencrypt
+      - ${ROOT_PATH_CONFIG}/traefik-public-certificates:/certificates
     networks:
       - traefik
     deploy:
       mode: replicated
-      replicas: 3
+      replicas: ${REPLICAS}
       placement:
         constraints:
           - node.role == manager
@@ -74,12 +74,12 @@ services:
         - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
         # traefik-http set up only to use the middleware to redirect to https
         # Uses the environment variable DOMAIN
-        - traefik.http.routers.traefik-public-http.rule=Host(`felicitas-wisdom.de`)
+        - traefik.http.routers.traefik-public-http.rule=Host(`${DOMAIN}`)
         - traefik.http.routers.traefik-public-http.entrypoints=http
         - traefik.http.routers.traefik-public-http.middlewares=https-redirect
         # traefik-https the actual router using HTTPS
         # Uses the environment variable DOMAIN
-        - traefik.http.routers.traefik-public-https.rule=Host(`felicitas-wisdom.de`)
+        - traefik.http.routers.traefik-public-https.rule=Host(`${DOMAIN}`)
         - traefik.http.routers.traefik-public-https.entrypoints=https
         - traefik.http.routers.traefik-public-https.tls=true
         # Use the special Traefik service api@internal with the web UI/Dashboard
@@ -103,7 +103,7 @@ services:
       labels:
         - traefik.enable=true
         - traefik.constraint-label=traefik-public
-        - traefik.http.routers.catapp.rule=Host(`felicitas-wisdom.de`) && PathPrefix(`/catapp`)
+        - traefik.http.routers.catapp.rule=Host(`${DOMAIN}`) && PathPrefix(`/catapp`)
         - traefik.http.middlewares.catapp-stripprefix.stripprefix.prefixes=/catapp
         - traefik.http.routers.catapp.middlewares=catapp-stripprefix@docker
         - traefik.http.routers.catapp.entrypoints=https
@@ -114,6 +114,7 @@ services:
           - node.role == manager
           - node.labels.name != ubuntu2204
 
+# Add networks manually into docker-compose file instead of .env.
 networks:
   traefik:
     external: true

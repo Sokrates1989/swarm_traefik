@@ -3,3 +3,5 @@ letsencrypt/*
 traefik-public-certificates/
 acme.json
 
+# Ignore config file.
+.env
