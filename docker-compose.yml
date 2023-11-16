@@ -52,6 +52,8 @@ services:
     networks:
       - traefik
     deploy:
+      mode: replicated
+      replicas: 3
       placement:
         constraints:
           - node.role == manager
@@ -96,6 +98,8 @@ services:
     networks:
       - traefik
     deploy:
+      mode: replicated
+      replicas: 1
       labels:
         - traefik.enable=true
         - traefik.constraint-label=traefik-public
