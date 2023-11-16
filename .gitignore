@@ -1,7 +1,11 @@
 # Ignore certificates, encryption details and acme.json.
 letsencrypt/*
-traefik-public-certificates/
+traefik-public-certificates/*
 acme.json
 
 # Ignore config file.
 .env
+
+# Keep .gitkeep files to ensure that the empty folder should be created/ exists.
+!letsencrypt/.gitkeep
+!traefik-public-certificates/.gitkeep
