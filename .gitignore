@@ -1,0 +1,5 @@
+# Ignore certificates, encryption details and acme.json.
+letsencrypt/*
+traefik-public-certificates/
+acme.json
+
