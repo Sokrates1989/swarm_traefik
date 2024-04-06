@@ -124,10 +124,10 @@ services:
       labels:
         - traefik.enable=true
         - traefik.constraint-label=traefik-public
-        - traefik.http.routers.catapp.rule=Host(`catapp.${DOMAIN}`)
-        - traefik.http.routers.catapp.entrypoints=https
-        - traefik.http.services.catapp.loadbalancer.server.port=5000
-        - traefik.http.routers.catapp.tls.certresolver=le
+        - traefik.http.routers.catapp_subdomain.rule=Host(`catapp.${DOMAIN}`)
+        - traefik.http.routers.catapp_subdomain.entrypoints=https
+        - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
+        - traefik.http.routers.catapp_subdomain.tls.certresolver=le
       placement:
         constraints:
           - node.role == manager
