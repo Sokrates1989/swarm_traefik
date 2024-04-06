@@ -2,18 +2,47 @@
 Reverse Proxy, loadbalancer and more for docker swarm production environment
 
 # First Setup
-## Env
-Copy ".env.template" to ".env".
-Edit docker-compose.yml and .env to match your paths and needs.
+### Env and docker-compose
+#### 
+```bash
+# Copy ".env.template" to ".env".
+cp .env.template .env
 
-## Create required folders and files of volumes
+
+## Edit docker-compose.yml and .env to match your paths and needs.
+
+# Edit ".env".
+vi .env
+
+# Edit "docker-compose.yml".
+vi docker-compose.yml
+```
+
+### Create required folders and files
+
+```bash
+# Create acme.json and set access permissions (600 required).
 touch acme.json
 chmod 600 acme.json
 
-(make sure these folders exist where acme.json was created)
+# Make sure these folders exist where acme.json was created.
+# Not needed, if you do this in the root directory of this repo (RECOMMENDED).
 mkdir letsencrypt
 mkdir traefik-public-certificates
+```
 
-# Deploy using .env from docker compose
-docker stack deploy -c <(docker-compose config) stack-name-here
-https://github.com/moby/moby/issues/29133
+### Network
+
+```bash
+docker network create --driver overlay traefik
+```
+
+
+# Deploy
+
+```bash
+# Deploy service on swarm using .env via docker compose.
+# https://github.com/moby/moby/issues/29133.
+docker stack deploy -c <(docker-compose config) traefik
+# Wait about 10 minutes after first deployment for traefik to handle tls and setup.
+```
