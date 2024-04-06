@@ -57,7 +57,6 @@ services:
       placement:
         constraints:
           - node.role == manager
-          - node.labels.name != ubuntu2204 
       labels:
         - traefik.enable=true
         - traefik.http.routers.dashboard.rule=PathPrefix(`/api`) || PathPrefix(`/dashboard`)
@@ -91,7 +90,7 @@ services:
         # Define the port inside of the Docker service to use
         - traefik.http.services.traefik-public.loadbalancer.server.port=8080
 
-# Add the catapp service
+# Catapp service using path suffix "DOMAIN/catapp" to demonstrate usage with pathprefix.
   catapp:
      # A Random Cat GIF generator application
     image: mikesir87/cats:1.0
@@ -112,7 +111,26 @@ services:
       placement:
         constraints:
           - node.role == manager
-          - node.labels.name != ubuntu2204
+
+# Catapp service using subdomain "catapp.DOMAIN" to demonstrate usage with subdomain.
+  catapp_subdomain:
+     # A Random Cat GIF generator application
+    image: mikesir87/cats:1.0
+    networks:
+      - traefik
+    deploy:
+      mode: replicated
+      replicas: 1
+      labels:
+        - traefik.enable=true
+        - traefik.constraint-label=traefik-public
+        - traefik.http.routers.catapp.rule=Host(`catapp.${DOMAIN}`)
+        - traefik.http.routers.catapp.entrypoints=https
+        - traefik.http.services.catapp.loadbalancer.server.port=5000
+        - traefik.http.routers.catapp.tls.certresolver=le
+      placement:
+        constraints:
+          - node.role == manager
 
 # Add networks manually into docker-compose file instead of .env.
 networks:
