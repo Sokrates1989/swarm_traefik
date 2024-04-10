@@ -23,7 +23,6 @@ services:
       - --providers.docker.endpoint=unix:///var/run/docker.sock
       - --providers.docker.swarmMode=true
       - --providers.docker.network=traefik
-      - --providers.docker.exposedbydefault=false
       - --global.checkNewVersion=false
       # HTTPS.
       # Create an entrypoint "https" listening on address 443
@@ -35,6 +34,9 @@ services:
       # # Use the TLS Challenge for Let's Encrypt
       - --certificatesresolvers.le.acme.tlschallenge=true
       # Listen on port 80, default for HTTP, necessary to redirect to HTTPS
+      # Automatically redirect all traffic to https.
+      - --entrypoints.web.http.redirections.entrypoint.to=https
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
     ports:
       - target: 80
         published: 80
@@ -71,14 +73,13 @@ services:
         # It can be re-used by other stacks in other Docker Compose files
         - traefik.http.middlewares.https-redirect.redirectscheme.scheme=https
         - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
-        # traefik-http set up only to use the middleware to redirect to https
-        # Uses the environment variable DOMAIN
-        - traefik.http.routers.traefik-public-http.rule=Host(`${DOMAIN}`)
+        # Domain under which traefik dashboard can be viewed.
+        - traefik.http.routers.traefik-public-http.rule=Host(`traefik.${DOMAIN}`)
         - traefik.http.routers.traefik-public-http.entrypoints=http
         - traefik.http.routers.traefik-public-http.middlewares=https-redirect
         # traefik-https the actual router using HTTPS
         # Uses the environment variable DOMAIN
-        - traefik.http.routers.traefik-public-https.rule=Host(`${DOMAIN}`)
+        - traefik.http.routers.traefik-public-https.rule=Host(`traefik.${DOMAIN}`)
         - traefik.http.routers.traefik-public-https.entrypoints=https
         - traefik.http.routers.traefik-public-https.tls=true
         # Use the special Traefik service api@internal with the web UI/Dashboard
@@ -105,7 +106,7 @@ services:
         - traefik.http.routers.catapp.rule=Host(`${DOMAIN}`) && PathPrefix(`/catapp`)
         - traefik.http.middlewares.catapp-stripprefix.stripprefix.prefixes=/catapp
         - traefik.http.routers.catapp.middlewares=catapp-stripprefix@docker
-        - traefik.http.routers.catapp.entrypoints=https
+        - traefik.http.routers.catapp.entrypoints=https,http,web
         - traefik.http.services.catapp.loadbalancer.server.port=5000
         - traefik.http.routers.catapp.tls.certresolver=le
       placement:
@@ -125,7 +126,7 @@ services:
         - traefik.enable=true
         - traefik.constraint-label=traefik-public
         - traefik.http.routers.catapp_subdomain.rule=Host(`catapp.${DOMAIN}`)
-        - traefik.http.routers.catapp_subdomain.entrypoints=https
+        - traefik.http.routers.catapp_subdomain.entrypoints=https,http,web
         - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
         - traefik.http.routers.catapp_subdomain.tls.certresolver=le
       placement:
