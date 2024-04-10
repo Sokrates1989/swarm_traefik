@@ -109,6 +109,8 @@ services:
         - traefik.http.routers.catapp.entrypoints=https,http,web
         - traefik.http.services.catapp.loadbalancer.server.port=5000
         - traefik.http.routers.catapp.tls.certresolver=le
+        # Enable Transport Encryption (required for automatic http-to-https redirection).
+        - "traefik.http.routers.catapp.tls=true"
       placement:
         constraints:
           - node.role == manager
@@ -129,6 +131,8 @@ services:
         - traefik.http.routers.catapp_subdomain.entrypoints=https,http,web
         - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
         - traefik.http.routers.catapp_subdomain.tls.certresolver=le
+        # Enable Transport Encryption (required for automatic http-to-https redirection).
+        - "traefik.http.routers.catapp_subdomain.tls=true"
       placement:
         constraints:
           - node.role == manager
