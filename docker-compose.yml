@@ -133,6 +133,10 @@ services:
         - traefik.http.routers.catapp_subdomain.tls.certresolver=le
         # Enable Transport Encryption (required for automatic http-to-https redirection).
         - "traefik.http.routers.catapp_subdomain.tls=true"
+        # Autoscaling (works in combination with prometheus, grafana, cadvisor and own autoscaler).
+        - "autoscale=true"
+        - "autoscale.minimum_replica=1"
+        - "autoscale.maximum_replica=3"
       placement:
         constraints:
           - node.role == manager
