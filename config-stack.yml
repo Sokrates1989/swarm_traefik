@@ -54,8 +54,7 @@ services:
     networks:
       - traefik
     deploy:
-      mode: replicated
-      replicas: ${REPLICAS}
+      mode: global
       placement:
         constraints:
           - node.role == manager
