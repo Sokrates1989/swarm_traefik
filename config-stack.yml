@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   traefik:
-    image: "traefik"
+    image: "traefik:3.0"
     command:
       # Enable Docker in Traefik, so that it reads labels from Docker services
       - --providers.swarm
