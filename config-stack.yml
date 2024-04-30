@@ -5,11 +5,11 @@ services:
     image: "traefik"
     command:
       # Enable Docker in Traefik, so that it reads labels from Docker services
-      - --providers.docker
+      - --providers.swarm
       # Add a constraint to only use services with the label "traefik.constraint-label=traefik-public"
-      - --providers.docker.constraints=Label(`traefik.constraint-label`, `traefik-public`)
+      - --providers.swarm.constraints=Label(`traefik.constraint-label`, `traefik-public`)
       # Do not expose all Docker services, only the ones explicitly exposed
-      - --providers.docker.exposedbydefault=false
+      - --providers.swarm.exposedbydefault=false
       # Create an entrypoint "http" listening on address 80
       - --entrypoints.http.address=:80
       # Enable the Traefik log, for configurations and errors
@@ -18,8 +18,7 @@ services:
       # Enable the Dashboard and API
       - --api
       - --api.insecure=true
-      - --providers.docker.endpoint=unix:///var/run/docker.sock
-      - --providers.docker.network=traefik
+      - --providers.swarm.network=traefik
       - --global.checkNewVersion=false
       # HTTPS.
       # Create an entrypoint "https" listening on address 443
@@ -101,7 +100,7 @@ services:
         - traefik.constraint-label=traefik-public
         - traefik.http.routers.catapp.rule=Host(`${DOMAIN}`) && PathPrefix(`/catapp`)
         - traefik.http.middlewares.catapp-stripprefix.stripprefix.prefixes=/catapp
-        - traefik.http.routers.catapp.middlewares=catapp-stripprefix@docker
+        - traefik.http.routers.catapp.middlewares=catapp-stripprefix@swarm
         - traefik.http.routers.catapp.entrypoints=https,http,web
         - traefik.http.services.catapp.loadbalancer.server.port=5000
         - traefik.http.routers.catapp.tls.certresolver=le
@@ -142,3 +141,4 @@ networks:
   traefik:
     external: true
     
+
