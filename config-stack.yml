@@ -10,8 +10,6 @@ services:
       - --providers.docker.constraints=Label(`traefik.constraint-label`, `traefik-public`)
       # Do not expose all Docker services, only the ones explicitly exposed
       - --providers.docker.exposedbydefault=false
-      # Enable Docker Swarm mode
-      - --providers.docker.swarmmode
       # Create an entrypoint "http" listening on address 80
       - --entrypoints.http.address=:80
       # Enable the Traefik log, for configurations and errors
@@ -21,7 +19,6 @@ services:
       - --api
       - --api.insecure=true
       - --providers.docker.endpoint=unix:///var/run/docker.sock
-      - --providers.docker.swarmMode=true
       - --providers.docker.network=traefik
       - --global.checkNewVersion=false
       # HTTPS.
