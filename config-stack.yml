@@ -69,12 +69,11 @@ services:
         - traefik.http.middlewares.https-redirect.redirectscheme.scheme=https
         - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
         # Domain under which traefik dashboard can be viewed.
-        - traefik.http.routers.traefik-public-http.rule=Host(`traefik.${DOMAIN}`)
+        - traefik.http.routers.traefik-public-http.rule=Host(`${TRAEFIK_DASHBOARD_URL}`)
         - traefik.http.routers.traefik-public-http.entrypoints=http
         - traefik.http.routers.traefik-public-http.middlewares=https-redirect
         # traefik-https the actual router using HTTPS
-        # Uses the environment variable DOMAIN
-        - traefik.http.routers.traefik-public-https.rule=Host(`traefik.${DOMAIN}`)
+        - traefik.http.routers.traefik-public-https.rule=Host(`${TRAEFIK_DASHBOARD_URL}`)
         - traefik.http.routers.traefik-public-https.entrypoints=https
         - traefik.http.routers.traefik-public-https.tls=true
         # Use the special Traefik service api@internal with the web UI/Dashboard
@@ -85,50 +84,6 @@ services:
         # - traefik.http.routers.traefik-public-https.middlewares=admin-auth
         # Define the port inside of the Docker service to use
         - traefik.http.services.traefik-public.loadbalancer.server.port=8080
-        
-
-        # # # COMMENT IN BELOW PARTS, IF USING MULTIPLE DOMAINS.
-        # # # MAKE SURE TO COMMENT IN CORRESPONDING DOMAINS OF .env FILE AS WELL.
-
-        # # Configuration for second domain.
-        # - traefik.http.routers.domain2-http.rule=Host(`${DOMAIN2}`)
-        # - traefik.http.routers.domain2-http.entrypoints=http
-        # - traefik.http.routers.domain2-http.middlewares=https-redirect
-        # - traefik.http.routers.domain2-https.rule=Host(`${DOMAIN2}`)
-        # - traefik.http.routers.domain2-https.entrypoints=https
-        # - traefik.http.routers.domain2-https.tls=true
-        # - traefik.http.routers.domain2-https.tls.certresolver=le
-        # - traefik.http.services.domain2.loadbalancer.server.port=8080
-        
-        # # Configuration for third domain.
-        # - traefik.http.routers.domain3-http.rule=Host(`${DOMAIN3}`)
-        # - traefik.http.routers.domain3-http.entrypoints=http
-        # - traefik.http.routers.domain3-http.middlewares=https-redirect
-        # - traefik.http.routers.domain3-https.rule=Host(`${DOMAIN3}`)
-        # - traefik.http.routers.domain3-https.entrypoints=https
-        # - traefik.http.routers.domain3-https.tls=true
-        # - traefik.http.routers.domain3-https.tls.certresolver=le
-        # - traefik.http.services.domain3.loadbalancer.server.port=8080
-        
-        # # Configuration for fouth domain.
-        # - traefik.http.routers.domain4-http.rule=Host(`${DOMAIN4}`)
-        # - traefik.http.routers.domain4-http.entrypoints=http
-        # - traefik.http.routers.domain4-http.middlewares=https-redirect
-        # - traefik.http.routers.domain4-https.rule=Host(`${DOMAIN4}`)
-        # - traefik.http.routers.domain4-https.entrypoints=https
-        # - traefik.http.routers.domain4-https.tls=true
-        # - traefik.http.routers.domain4-https.tls.certresolver=le
-        # - traefik.http.services.domain4.loadbalancer.server.port=8080
-        
-        # # Configuration for fifth domain.
-        # - traefik.http.routers.domain5-http.rule=Host(`${DOMAIN5}`)
-        # - traefik.http.routers.domain5-http.entrypoints=http
-        # - traefik.http.routers.domain5-http.middlewares=https-redirect
-        # - traefik.http.routers.domain5-https.rule=Host(`${DOMAIN5}`)
-        # - traefik.http.routers.domain5-https.entrypoints=https
-        # - traefik.http.routers.domain5-https.tls=true
-        # - traefik.http.routers.domain5-https.tls.certresolver=le
-        # - traefik.http.services.domain5.loadbalancer.server.port=8080
 
 # Catapp service using path suffix "DOMAIN/catapp" to demonstrate usage with pathprefix.
   catapp:
@@ -166,7 +121,7 @@ services:
       labels:
         - traefik.enable=true
         - traefik.constraint-label=traefik-public
-        - traefik.http.routers.catapp_subdomain.rule=Host(`catapp.${DOMAIN}`)
+        - traefik.http.routers.catapp_subdomain.rule=Host(`${CATAPP_URL}`)
         - traefik.http.routers.catapp_subdomain.entrypoints=https,http,web
         - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
         - traefik.http.routers.catapp_subdomain.tls.certresolver=le
