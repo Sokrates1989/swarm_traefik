@@ -26,7 +26,7 @@ services:
       # Create the certificate resolver "le" for Let's Encrypt, uses the environment variable EMAIL
       - --certificatesresolvers.le.acme.email=webmaster@felicitas-wisdom.com
       # # Store the Let's Encrypt certificates in the mounted volume
-      - --certificatesresolvers.le.acme.storage=/acme.json
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
       # # Use the TLS Challenge for Let's Encrypt
       - --certificatesresolvers.le.acme.tlschallenge=true
       # Listen on port 80, default for HTTP, necessary to redirect to HTTPS
@@ -44,9 +44,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # HTTPS.
-      - ${ROOT_PATH_CONFIG}/acme.json:/acme.json
       - ${ROOT_PATH_CONFIG}/letsencrypt:/letsencrypt
-      - ${ROOT_PATH_CONFIG}/traefik-public-certificates:/certificates
     networks:
       - traefik
     deploy:

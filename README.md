@@ -1,48 +1,65 @@
 # swarm_traefik
-Reverse Proxy, loadbalancer and more for docker swarm production environment
 
-# First Setup
-### Env and docker-compose
-#### 
-```bash
+Reverse proxy, load balancer, and more for a Docker Swarm production environment using Traefik 3.
+
+---
+
+## 🔧 First Setup
+
+### 📁 Environment and Configuration
+
+```
 # Copy ".env.template" to ".env".
 cp .env.template .env
 
-
-## Edit docker-compose.yml and .env to match your paths and needs.
-
-# Edit ".env".
+# Edit ".env" to match your environment.
 vi .env
 
-# Edit "docker-compose.yml".
-vi docker-compose.yml
+# Edit "config-stack.yml" if needed.
+vi config-stack.yml
 ```
 
-### Create required folders and files
+---
 
-```bash
-# Create acme.json and set access permissions (600 required).
-touch acme.json
-chmod 600 acme.json
+### 📂 Required Folders and Files
 
-# Make sure these folders exist where acme.json was created.
-# Not needed, if you do this in the root directory of this repo (RECOMMENDED).
-mkdir letsencrypt
-mkdir traefik-public-certificates
+```
+# Create the letsencrypt directory and initialize acme.json.
+mkdir -p letsencrypt
+echo "{}" > letsencrypt/acme.json
+chmod 600 letsencrypt/acme.json
 ```
 
-### Network
+---
 
-```bash
+### 🌐 Create network (only needed once)
+
+```
 docker network create --driver overlay traefik
 ```
 
+---
 
-# Deploy
+## 🚀 Deploy
 
-```bash
-# Deploy service on swarm using .env via docker compose.
-# https://github.com/moby/moby/issues/29133.
-docker stack deploy -c <(docker-compose -f config-stack.yml config) traefik
-# Wait about 10 minutes after first deployment for traefik to handle tls and setup.
 ```
+# Deploy the stack (uses .env automatically via shell expansion).
+docker stack deploy -c <(docker-compose -f config-stack.yml config) traefik
+```
+
+⚠️ **Note:** On the first start, it may take up to **10 minutes** for Let's Encrypt to issue the TLS certificate. During that time, timeouts are normal.
+
+---
+
+## 📁 Folder Structure (after setup)
+
+```
+swarm_traefik/
+├── config-stack.yml
+├── .env
+├── .env.template
+├── letsencrypt/
+│   └── acme.json
+└── README.md
+```
+
