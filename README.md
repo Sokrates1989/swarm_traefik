@@ -1,44 +1,58 @@
 # swarm_traefik
-Reverse Proxy, loadbalancer and more for docker swarm production environment
 
-# First Setup
-### Env and docker-compose
-#### 
+Reverse proxy, load balancer, and more for a Docker Swarm production environment using Traefik 3.
+
+## 📚 Table of Contents
+
+1. [🔧 First Setup](#-first-setup)
+   - [📁 Environment and Configuration](#-environment-and-configuration)
+   - [📂 Required Folders and Files](#-required-folders-and-files)
+   - [🌐 Create network (only needed once)](#-create-network-only-needed-once)
+2. [🚀 Deploy](#-deploy)
+   - [Default (Standalone - Encryption)](#default-standalone---encryption)
+   - [HTTP Only (Behind SSL Terminator)](#http-only-behind-ssl-terminator)
+3. [📁 Folder Structure (after setup)](#-folder-structure-after-setup)
+
+<br><br>
+
+# 🔧 First Setup
+
+## 📁 Environment and Configuration
+
 ```bash
 # Copy ".env.template" to ".env".
 cp .env.template .env
 
-
-## Edit docker-compose.yml and .env to match your paths and needs.
-
-# Edit ".env".
+# Edit ".env" to match your environment.
 vi .env
 
-# Edit "docker-compose.yml".
-vi docker-compose.yml
+# Edit "config-stack.yml" if needed.
+vi config-stack.yml
 ```
 
-### Create required folders and files
+<br><br>
+
+## 📂 Required Folders and Files
 
 ```bash
-# Create acme.json and set access permissions (600 required).
-touch acme.json
-chmod 600 acme.json
-
-# Make sure these folders exist where acme.json was created.
-# Not needed, if you do this in the root directory of this repo (RECOMMENDED).
-mkdir letsencrypt
-mkdir traefik-public-certificates
+# Create the letsencrypt directory and initialize acme.json.
+rm -r letsencrypt
+mkdir -p letsencrypt
+echo "{}" > letsencrypt/acme.json
+chmod 600 letsencrypt/acme.json
 ```
 
-### Network
+<br><br>
+
+## 🌐 Create network (only needed once)
 
 ```bash
 docker network create --driver overlay traefik
 ```
 
+<br><br>
 
-# Deploy
+# 🚀 Deploy
 
 [Deploy service on swarm using .env via docker compose](https://github.com/moby/moby/issues/29133)
 
@@ -52,3 +66,20 @@ docker stack deploy -c <(docker-compose -f config-stack.yml config) traefik
 ```bash
 docker stack deploy -c <(docker-compose -f config-stack-no-https.yml config) traefik
 ```
+
+<br>
+
+## 📁 Folder Structure (after setup)
+
+```
+swarm_traefik/
+├── letsencrypt/
+│   └── acme.json
+├── .env
+├── .env.template
+├── .gitignore
+├── config-stack-no-https.yml
+├── config-stack.yml
+└── README.md
+```
+
