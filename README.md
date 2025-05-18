@@ -40,9 +40,15 @@ docker network create --driver overlay traefik
 
 # Deploy
 
+[Deploy service on swarm using .env via docker compose](https://github.com/moby/moby/issues/29133)
+
+### Default (Standalone - Encryption)
 ```bash
-# Deploy service on swarm using .env via docker compose.
-# https://github.com/moby/moby/issues/29133.
 docker stack deploy -c <(docker-compose -f config-stack.yml config) traefik
 # Wait about 10 minutes after first deployment for traefik to handle tls and setup.
+```
+
+### HTTP Only (Behind SSL Terminator)
+```bash
+docker stack deploy -c <(docker-compose -f config-stack-no-https.yml config) traefik
 ```

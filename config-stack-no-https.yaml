@@ -1,0 +1,76 @@
+services:
+  traefik:
+    image: "traefik:3.0"
+    command:
+      - --providers.swarm
+      - --providers.swarm.constraints=Label(`traefik.constraint-label`, `traefik-public`)
+      - --providers.swarm.exposedbydefault=false
+      - --providers.swarm.network=traefik
+      - --entrypoints.http.address=:80
+      - --log
+      - --log.level=INFO
+      - --api
+      - --api.insecure=true
+      - --global.checkNewVersion=false
+    ports:
+      - target: 80
+        published: 80
+        mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - traefik
+    deploy:
+      mode: global
+      placement:
+        constraints:
+          - node.role == manager
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.dashboard.rule=PathPrefix(`/api`) || PathPrefix(`/dashboard`)
+        - traefik.constraint-label=traefik-public
+        - traefik.http.routers.traefik-public-http.rule=Host(`${TRAEFIK_DASHBOARD_URL}`)
+        - traefik.http.routers.traefik-public-http.entrypoints=http
+        - traefik.http.routers.traefik-public-http.service=api@internal
+        - traefik.http.services.traefik-public.loadbalancer.server.port=8080
+
+  catapp:
+    image: mikesir87/cats:1.0
+    networks:
+      - traefik
+    deploy:
+      mode: replicated
+      replicas: 1
+      labels:
+        - traefik.enable=true
+        - traefik.constraint-label=traefik-public
+        - traefik.http.routers.catapp.rule=Host(`${DOMAIN}`) && PathPrefix(`/catapp`)
+        - traefik.http.middlewares.catapp-stripprefix.stripprefix.prefixes=/catapp
+        - traefik.http.routers.catapp.middlewares=catapp-stripprefix@swarm
+        - traefik.http.routers.catapp.entrypoints=http
+        - traefik.http.services.catapp.loadbalancer.server.port=5000
+      placement:
+        constraints:
+          - node.role == manager
+
+  catapp_subdomain:
+    image: mikesir87/cats:1.0
+    networks:
+      - traefik
+    deploy:
+      mode: replicated
+      replicas: 1
+      labels:
+        - traefik.enable=true
+        - traefik.constraint-label=traefik-public
+        - traefik.http.routers.catapp_subdomain.rule=Host(`${CATAPP_URL}`)
+        - traefik.http.routers.catapp_subdomain.entrypoints=http
+        - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
+      placement:
+        constraints:
+          - node.role == manager
+
+networks:
+  traefik:
+    external: true
+
