@@ -31,6 +31,8 @@ services:
       # Automatically redirect all traffic to https.
       - --entrypoints.web.http.redirections.entrypoint.to=https
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      # Enable Bolt entrypoint.
+      - --entrypoints.bolt.address=:7687
     ports:
       - target: 80
         published: 80
@@ -38,6 +40,10 @@ services:
       # Listen on port 443, default for HTTPS
       - target: 443
         published: 443
+        mode: host
+      # Allow bolt port requests to be handled by traefik
+      - target: 7687
+        published: 7687
         mode: host
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
