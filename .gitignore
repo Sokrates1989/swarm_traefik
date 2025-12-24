@@ -6,3 +6,6 @@ letsencrypt/*
 
 # Keep .gitkeep files to ensure that the empty folder should be created/ exists.
 !letsencrypt/.gitkeep
+
+# Ignore macOS system files.
+.DS_Store
