@@ -1,3 +1,36 @@
+function Import-DeployEnvFile {
+    <#
+    .SYNOPSIS
+    Loads deploy variables from a dotenv file into the current PowerShell process.
+
+    .DESCRIPTION
+    Docker Compose prefers process environment variables over values from --env-file.
+    Loading .env into the process immediately before rendering ensures repository
+    deploy values such as DATA_ROOT and STACK_NAME override stale shell variables.
+
+    .OUTPUTS
+    System.Void
+    #>
+    param([string]$EnvFile = ".env")
+
+    if (-not (Test-Path $EnvFile)) { return }
+
+    Write-Host "Loading deploy variables from $EnvFile" -ForegroundColor Cyan
+    Get-Content $EnvFile | ForEach-Object {
+        $line = $_.Trim()
+        if ([string]::IsNullOrWhiteSpace($line)) { return }
+        if ($line.StartsWith("#")) { return }
+
+        $pair = $line -split "=", 2
+        if ($pair.Length -ne 2) { return }
+
+        $name = $pair[0].Trim()
+        $value = $pair[1].Trim().Trim('"').Trim("'")
+        if ($name -match '^[A-Za-z_][A-Za-z0-9_]*$') {
+            Set-Item -Path "Env:$name" -Value $value | Out-Null
+        }
+    }
+}
 function Invoke-StackDeploy {
     <#
     .SYNOPSIS
@@ -20,6 +53,8 @@ function Invoke-StackDeploy {
         Write-Host "[ERROR] Stack file not found: $StackFile" -ForegroundColor Red
         return $false
     }
+
+    Import-DeployEnvFile -EnvFile $EnvFile
 
     $tempConfig = ".stack-deploy-temp.yml"
     $renderExit = 1

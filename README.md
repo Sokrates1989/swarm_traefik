@@ -58,13 +58,29 @@ docker network create --driver overlay traefik
 
 ### Default (Standalone - Encryption)
 ```bash
-docker stack deploy -c <(docker-compose -f config-stack.yml config) traefik
+set -a
+. ./.env
+set +a
+
+# Verify that rendered paths, hostnames, labels, and stack-specific names come from this repository's .env.
+docker-compose --env-file .env -f config-stack.yml config
+
+# Deploy only after the rendered config is correct.
+docker stack deploy -c <(docker-compose --env-file .env -f config-stack.yml config) traefik
 # Wait about 10 minutes after first deployment for traefik to handle tls and setup.
 ```
 
 ### HTTP Only (Behind SSL Terminator)
 ```bash
-docker stack deploy -c <(docker-compose -f config-stack-no-https.yml config) traefik
+set -a
+. ./.env
+set +a
+
+# Verify that rendered paths, hostnames, labels, and stack-specific names come from this repository's .env.
+docker-compose --env-file .env -f config-stack-no-https.yml config
+
+# Deploy only after the rendered config is correct.
+docker stack deploy -c <(docker-compose --env-file .env -f config-stack-no-https.yml config) traefik
 ```
 
 <br>

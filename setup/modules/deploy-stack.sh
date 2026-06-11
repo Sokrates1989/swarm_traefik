@@ -38,6 +38,13 @@ deploy_stack() {
     return 1
   fi
 
+  if [ -f "$env_file" ]; then
+    echo "Loading deploy variables from $env_file"
+    set -a
+    # shellcheck disable=SC1090
+    source "$env_file"
+    set +a
+  fi
   local compose_env_opt=()
   if [ -f "$env_file" ] && "${compose_cmd[@]}" --help 2>/dev/null | grep -q -- '--env-file'; then
     compose_env_opt=(--env-file "$env_file")
