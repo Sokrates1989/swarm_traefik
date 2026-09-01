@@ -22,11 +22,11 @@ show_main_menu() {
     echo "8) Exit"
     echo ""
 
-    read -p "Your choice (1-8): " choice
+    read -r -p "Your choice (1-8): " choice
 
     case "$choice" in
       1)
-        ensure_letsencrypt_files || true
+        ensure_letsencrypt_files ".env" || continue
         deploy_stack "$stack_name" "config-stack.yml" ".env"
         ;;
       2)
@@ -40,17 +40,13 @@ show_main_menu() {
         echo ""
         echo "Service Logs"
         echo "1) traefik"
-        echo "2) catapp"
-        echo "3) catapp_subdomain"
-        echo "4) All (tail)"
-        echo "5) Back"
+        echo "2) All (tail)"
+        echo "3) Back"
         echo ""
-        read -p "Select (1-5): " log_choice
+        read -r -p "Select (1-3): " log_choice
         case "$log_choice" in
           1) docker service logs -f "${stack_name}_traefik" ;;
-          2) docker service logs -f "${stack_name}_catapp" ;;
-          3) docker service logs -f "${stack_name}_catapp_subdomain" ;;
-          4)
+          2)
             services=$(docker service ls --filter "label=com.docker.stack.namespace=${stack_name}" --format '{{.Name}}' 2>/dev/null)
             if [ -z "$services" ]; then
               echo "No services found for stack: $stack_name"
@@ -62,7 +58,7 @@ show_main_menu() {
               done
             fi
             ;;
-          5) ;;
+          3) ;;
           *) echo "Invalid choice" ;;
         esac
         ;;
@@ -70,15 +66,14 @@ show_main_menu() {
         remove_stack "$stack_name"
         ;;
       6)
-        ensure_letsencrypt_files
+        ensure_letsencrypt_files ".env"
         ;;
       7)
         echo ""
-        docker network inspect traefik >/dev/null 2>&1
-        if [ $? -eq 0 ]; then
+        if docker network inspect traefik >/dev/null 2>&1; then
           echo "✅ Network 'traefik' exists"
         else
-          read -p "Create overlay network 'traefik' now? (Y/n): " create_net
+          read -r -p "Create overlay network 'traefik' now? (Y/n): " create_net
           if [[ ! "$create_net" =~ ^[Nn]$ ]]; then
             docker network create --driver overlay traefik
           fi

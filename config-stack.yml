@@ -1,54 +1,53 @@
 services:
   traefik:
-    image: "traefik:3.0"
+    image: "${TRAEFIK_IMAGE_NAME:-traefik}:${TRAEFIK_IMAGE_VERSION:?Set TRAEFIK_IMAGE_VERSION in .env}"
     command:
-      # Enable Docker in Traefik, so that it reads labels from Docker services
-      - --providers.swarm
-      # Add a constraint to only use services with the label "traefik.constraint-label=traefik-public"
+      - --providers.swarm=true
+      - --providers.swarm.endpoint=unix:///var/run/docker.sock
       - --providers.swarm.constraints=Label(`traefik.constraint-label`, `traefik-public`)
-      # Do not expose all Docker services, only the ones explicitly exposed
       - --providers.swarm.exposedbydefault=false
-      # Create an entrypoint "http" listening on address 80
-      - --entrypoints.http.address=:80
-      # Enable the Traefik log, for configurations and errors
-      - --log
-      - --log.level=INFO
-      # Enable the Dashboard and API
-      - --api
-      - --api.insecure=true
       - --providers.swarm.network=traefik
-      - --global.checkNewVersion=false
-      # HTTPS.
-      # Create an entrypoint "https" listening on address 443
+      - --entrypoints.http.address=:80
+      - --entrypoints.http.http.aliasheadersstrategy=reject
+      - --entrypoints.http.http.encodedcharacters.allowencodedbackslash=false
+      - --entrypoints.http.http.encodedcharacters.allowencodedhash=false
+      - --entrypoints.http.http.encodedcharacters.allowencodednullcharacter=false
+      - --entrypoints.http.http.encodedcharacters.allowencodedpercent=false
+      - --entrypoints.http.http.encodedcharacters.allowencodedquestionmark=false
+      - --entrypoints.http.http.encodedcharacters.allowencodedsemicolon=false
+      - --entrypoints.http.http.encodedcharacters.allowencodedslash=false
+      - --entrypoints.http.http.redirections.entrypoint.to=https
+      - --entrypoints.http.http.redirections.entrypoint.scheme=https
+      - --entrypoints.http.http.redirections.entrypoint.permanent=true
       - --entrypoints.https.address=:443
-      # Create the certificate resolver "le" for Let's Encrypt, uses the environment variable EMAIL
-      - --certificatesresolvers.le.acme.email=webmaster@felicitas-wisdom.com
-      # # Store the Let's Encrypt certificates in the mounted volume
+      - --entrypoints.https.http.aliasheadersstrategy=reject
+      - --entrypoints.https.http.encodedcharacters.allowencodedbackslash=false
+      - --entrypoints.https.http.encodedcharacters.allowencodedhash=false
+      - --entrypoints.https.http.encodedcharacters.allowencodednullcharacter=false
+      - --entrypoints.https.http.encodedcharacters.allowencodedpercent=false
+      - --entrypoints.https.http.encodedcharacters.allowencodedquestionmark=false
+      - --entrypoints.https.http.encodedcharacters.allowencodedsemicolon=false
+      - --entrypoints.https.http.encodedcharacters.allowencodedslash=false
+      - "--certificatesresolvers.le.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env}"
       - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
-      # # Use the TLS Challenge for Let's Encrypt
       - --certificatesresolvers.le.acme.tlschallenge=true
-      # Listen on port 80, default for HTTP, necessary to redirect to HTTPS
-      # Automatically redirect all traffic to https.
-      - --entrypoints.web.http.redirections.entrypoint.to=https
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
-      # Enable Bolt entrypoint.
-      - --entrypoints.bolt.address=:7687
+      - --api.dashboard=false
+      - --api.insecure=false
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
     ports:
       - target: 80
         published: 80
+        protocol: tcp
         mode: host
-      # Listen on port 443, default for HTTPS
       - target: 443
         published: 443
-        mode: host
-      # Allow bolt port requests to be handled by traefik
-      - target: 7687
-        published: 7687
+        protocol: tcp
         mode: host
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      # HTTPS.
-      - ${ROOT_PATH_CONFIG}/letsencrypt:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - "${ROOT_PATH_CONFIG:?Set ROOT_PATH_CONFIG in .env}/letsencrypt:/letsencrypt"
     networks:
       - traefik
     deploy:
@@ -56,90 +55,22 @@ services:
       placement:
         constraints:
           - node.role == manager
-      labels:
-        - traefik.enable=true
-        - traefik.http.routers.dashboard.rule=PathPrefix(`/api`) || PathPrefix(`/dashboard`)
-        # Use the custom label "traefik.constraint-label=traefik-public"
-        # This public Traefik will only use services with this label
-        # That way you can add other internal Traefik instances per stack if needed
-        - traefik.constraint-label=traefik-public
-        # admin-auth middleware with HTTP Basic auth
-        # Using the environment variables USERNAME and HASHED_PASSWORD
-        # - traefik.http.middlewares.admin-auth.basicauth.users=${USERNAME?Variable not set}:${HASHED_PASSWORD?Variable not set}
-        # https-redirect middleware to redirect HTTP to HTTPS
-        # It can be re-used by other stacks in other Docker Compose files
-        - traefik.http.middlewares.https-redirect.redirectscheme.scheme=https
-        - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
-        # Domain under which traefik dashboard can be viewed.
-        - traefik.http.routers.traefik-public-http.rule=Host(`${TRAEFIK_DASHBOARD_URL}`)
-        - traefik.http.routers.traefik-public-http.entrypoints=http
-        - traefik.http.routers.traefik-public-http.middlewares=https-redirect
-        # traefik-https the actual router using HTTPS
-        - traefik.http.routers.traefik-public-https.rule=Host(`${TRAEFIK_DASHBOARD_URL}`)
-        - traefik.http.routers.traefik-public-https.entrypoints=https
-        - traefik.http.routers.traefik-public-https.tls=true
-        # Use the special Traefik service api@internal with the web UI/Dashboard
-        - traefik.http.routers.traefik-public-https.service=api@internal
-        # Use the "le" (Let's Encrypt) resolver created below
-        - traefik.http.routers.traefik-public-https.tls.certresolver=le
-        # Enable HTTP Basic auth, using the middleware created above
-        # - traefik.http.routers.traefik-public-https.middlewares=admin-auth
-        # Define the port inside of the Docker service to use
-        - traefik.http.services.traefik-public.loadbalancer.server.port=8080
+      restart_policy:
+        condition: any
+        delay: 5s
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        monitor: 30s
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        monitor: 30s
+        order: stop-first
 
-# Catapp service using path suffix "DOMAIN/catapp" to demonstrate usage with pathprefix.
-  catapp:
-     # A Random Cat GIF generator application
-    image: mikesir87/cats:1.0
-    networks:
-      - traefik
-    deploy:
-      mode: replicated
-      replicas: 1
-      labels:
-        - traefik.enable=true
-        - traefik.constraint-label=traefik-public
-        - traefik.http.routers.catapp.rule=Host(`${DOMAIN}`) && PathPrefix(`/catapp`)
-        - traefik.http.middlewares.catapp-stripprefix.stripprefix.prefixes=/catapp
-        - traefik.http.routers.catapp.middlewares=catapp-stripprefix@swarm
-        - traefik.http.routers.catapp.entrypoints=https,http,web
-        - traefik.http.services.catapp.loadbalancer.server.port=5000
-        - traefik.http.routers.catapp.tls.certresolver=le
-        # Enable Transport Encryption (required for automatic http-to-https redirection).
-        - "traefik.http.routers.catapp.tls=true"
-      placement:
-        constraints:
-          - node.role == manager
-
-# Catapp service using subdomain "catapp.DOMAIN" to demonstrate usage with subdomain.
-  catapp_subdomain:
-     # A Random Cat GIF generator application
-    image: mikesir87/cats:1.0
-    networks:
-      - traefik
-    deploy:
-      mode: replicated
-      replicas: 1
-      labels:
-        - traefik.enable=true
-        - traefik.constraint-label=traefik-public
-        - traefik.http.routers.catapp_subdomain.rule=Host(`${CATAPP_URL}`)
-        - traefik.http.routers.catapp_subdomain.entrypoints=https,http,web
-        - traefik.http.services.catapp_subdomain.loadbalancer.server.port=5000
-        - traefik.http.routers.catapp_subdomain.tls.certresolver=le
-        # Enable Transport Encryption (required for automatic http-to-https redirection).
-        - "traefik.http.routers.catapp_subdomain.tls=true"
-        # Autoscaling (works in combination with prometheus, grafana, cadvisor and own autoscaler).
-        - "autoscale=true"
-        - "autoscale.minimum_replicas=1"
-        - "autoscale.maximum_replicas=3"
-      placement:
-        constraints:
-          - node.role == manager
-
-# Add networks manually into docker-compose file instead of .env.
 networks:
   traefik:
     external: true
-    
-

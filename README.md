@@ -1,6 +1,11 @@
 # swarm_traefik
 
-Reverse proxy, load balancer, and more for a Docker Swarm production environment using Traefik 3.
+Minimal production baseline for running Traefik 3 on Docker Swarm.
+
+The default stack exposes only ports 80 and 443, redirects HTTP to HTTPS, and
+uses the `traefik` overlay network for explicitly labelled application
+services. The dashboard and insecure API are disabled, no demonstration
+workloads are bundled, and all images use reviewed version tags.
 
 ## 📚 Table of Contents
 
@@ -23,11 +28,8 @@ Reverse proxy, load balancer, and more for a Docker Swarm production environment
 # Copy ".env.template" to ".env".
 cp .env.template .env
 
-# Edit ".env" to match your environment.
+# Set an absolute configuration path, reviewed image version, and ACME email.
 vi .env
-
-# Edit "config-stack.yml" if needed.
-vi config-stack.yml
 ```
 
 <br><br>
@@ -35,11 +37,11 @@ vi config-stack.yml
 ## 📂 Required Folders and Files
 
 ```bash
-# Create the letsencrypt directory and initialize acme.json.
-rm -r letsencrypt
-mkdir -p letsencrypt
-echo "{}" > letsencrypt/acme.json
-chmod 600 letsencrypt/acme.json
+# Use the ROOT_PATH_CONFIG value from .env.
+install -d -m 0700 /swarm/administration/traefik/config/letsencrypt
+test -e /swarm/administration/traefik/config/letsencrypt/acme.json || \
+  install -m 0600 /dev/null /swarm/administration/traefik/config/letsencrypt/acme.json
+chmod 0600 /swarm/administration/traefik/config/letsencrypt/acme.json
 ```
 
 <br><br>
@@ -58,29 +60,22 @@ docker network create --driver overlay traefik
 
 ### Default (Standalone - Encryption)
 ```bash
-set -a
-. ./.env
-set +a
-
-# Verify that rendered paths, hostnames, labels, and stack-specific names come from this repository's .env.
-docker-compose --env-file .env -f config-stack.yml config
+# Verify the image, storage path, published ports, and controller settings.
+docker compose --env-file .env -f config-stack.yml config
 
 # Deploy only after the rendered config is correct.
-docker stack deploy -c <(docker-compose --env-file .env -f config-stack.yml config) traefik
-# Wait about 10 minutes after first deployment for traefik to handle tls and setup.
+docker compose --env-file .env -f config-stack.yml config |
+  docker stack deploy -c - traefik
 ```
 
 ### HTTP Only (Behind SSL Terminator)
 ```bash
-set -a
-. ./.env
-set +a
-
-# Verify that rendered paths, hostnames, labels, and stack-specific names come from this repository's .env.
-docker-compose --env-file .env -f config-stack-no-https.yml config
+# This variant is only for a trusted upstream TLS terminator.
+docker compose --env-file .env -f config-stack-no-https.yaml config
 
 # Deploy only after the rendered config is correct.
-docker stack deploy -c <(docker-compose --env-file .env -f config-stack-no-https.yml config) traefik
+docker compose --env-file .env -f config-stack-no-https.yaml config |
+  docker stack deploy -c - traefik
 ```
 
 <br>
@@ -89,13 +84,32 @@ docker stack deploy -c <(docker-compose --env-file .env -f config-stack-no-https
 
 ```
 swarm_traefik/
-├── letsencrypt/
-│   └── acme.json
 ├── .env
 ├── .env.template
 ├── .gitignore
-├── config-stack-no-https.yml
+├── config-stack-no-https.yaml
 ├── config-stack.yml
 └── README.md
 ```
+
+Persistent ACME state lives below
+`$ROOT_PATH_CONFIG/letsencrypt/acme.json`, outside the repository checkout.
+
+## Application Routing Contract
+
+Application services are ignored unless they join the external `traefik`
+network and set both `traefik.enable=true` and
+`traefik.constraint-label=traefik-public`. Each routed service must also set an
+explicit load-balancer port and router rule. TLS routers should use the `le`
+certificate resolver.
+
+## Security Boundary
+
+Traefik requires the Docker API to discover Swarm services. The socket is
+mounted with a read-only filesystem flag, but Docker API access remains a
+high-trust capability; `:ro` does not make the API itself read-only. Run only a
+reviewed Traefik image and restrict manager-node access accordingly. The
+dashboard and insecure API stay disabled in both supplied stack variants.
+Ambiguous encoded path delimiters and aliased request-header names are rejected
+at each public entrypoint to avoid proxy/backend interpretation differences.
 
