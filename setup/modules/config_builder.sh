@@ -1,104 +1,106 @@
 #!/bin/bash
-
-# Guard: prevent loading this module multiple times.
-if [[ -n "${TRAEFIK_CONFIG_BUILDER_LOADED:-}" ]]; then
-  return
-fi
-
-# ensure_env_file
-# Ensures a private .env exists. If missing, offers to create it from template.
 #
-# Arguments:
-# - $1: env file path (default: .env)
-# - $2: template file path (default: .env.template)
-ensure_env_file() {
-  local env_file="${1:-.env}"
-  local template_file="${2:-.env.template}"
+# Read a small allowlist of plain dotenv assignments as data. Never execute
+# shell expressions or let a different checkout's exported values win.
 
-  if [ -f "$env_file" ]; then
-    echo "✅ $env_file exists"
-    return 0
-  fi
-
-  echo "⚠️  $env_file not found"
-  if [ ! -f "$template_file" ]; then
-    echo "❌ Template file not found: $template_file"
-    return 1
-  fi
-
-  read -r -p "Create $env_file from $template_file? (Y/n): " create_env
-  if [[ "$create_env" =~ ^[Nn]$ ]]; then
-    echo "❌ Cannot continue without $env_file"
-    return 1
-  fi
-
-  cp "$template_file" "$env_file"
-  chmod 600 "$env_file"
-  echo "✅ Created $env_file from template"
-  return 0
-}
-
-# read_env_value
-# Reads one simple KEY=VALUE entry without executing the dotenv file.
-#
-# Arguments:
-# - $1: dotenv key.
-# - $2: env file path (default: .env).
+# Print the last simple value of a key in an existing file, removing outer quotes.
 read_env_value() {
-  local key="$1"
-  local env_file="${2:-.env}"
   local value
-
-  value="$(sed -n "s/^${key}=//p" "$env_file" | tail -n 1)"
-  value="${value%\"}"
-  value="${value#\"}"
-  value="${value%\'}"
-  value="${value#\'}"
-  printf '%s\n' "$value"
+  value="$(sed -n "s/^$1=//p" "${2:-.env}" | tail -n 1)"
+  value=${value%$'\r'}
+  case $value in
+    \"*\"|\'*\') value=${value:1:-1} ;;
+  esac
+  printf '%s' "$value"
 }
 
-# ensure_letsencrypt_files
-# Ensures the configured Let's Encrypt state directory and acme.json exist.
-#
-# Arguments:
-# - $1: env file path (default: .env).
-ensure_letsencrypt_files() {
-  local env_file="${1:-.env}"
-  local root_path
-  local dir
+# Patch one setting in a private file, keeping unrelated entries and comments.
+set_env() {
+  local key=$1 value=$2 file=${3:-.env}
+  [[ $value != *$'\n'* && $value != *$'\r'* ]] || fail invalid
+  awk -v prefix="$key=" 'index($0, prefix) != 1' "$file" >"${work:?}/edited"
+  printf '%s=%s\n' "$key" "$value" >>"$work/edited"
+  mv -f -- "$work/edited" "$file"
+}
+
+# Back up operator files before replacing inputs or adopting newer templates.
+backup_config() {
   local file
-
-  if [ ! -f "$env_file" ]; then
-    echo "❌ Environment file not found: $env_file"
-    return 1
-  fi
-
-  root_path="$(read_env_value ROOT_PATH_CONFIG "$env_file")"
-  if [[ -z "$root_path" || "$root_path" != /* || "$root_path" == "/" ]]; then
-    echo "❌ ROOT_PATH_CONFIG must be an absolute non-root path in $env_file"
-    return 1
-  fi
-
-  dir="${root_path}/letsencrypt"
-  file="${dir}/acme.json"
-
-  if [ -f "$file" ]; then
-    chmod 600 "$file"
-    echo "✅ $file exists"
-    return 0
-  fi
-
-  echo "⚠️  $file not found"
-  read -r -p "Create $file now? (Y/n): " create_acme
-  if [[ "$create_acme" =~ ^[Nn]$ ]]; then
-    return 1
-  fi
-
-  install -d -m 700 "$dir"
-  printf '{}\n' >"$file"
-  chmod 600 "$file"
-  echo "✅ Created $file"
-  return 0
+  [[ ! -L .traefik-backups ]] || fail invalid
+  mkdir -p .traefik-backups
+  backup="$(mktemp -d .traefik-backups/config.XXXXXXXX)"
+  for file in .env config-stack.yml; do
+    if [[ -f $file ]]; then cp -p -- "$file" "$backup/"; fi
+  done
+  msg backup "$PWD/$backup"
 }
 
-TRAEFIK_CONFIG_BUILDER_LOADED=1
+# Only allow reviewed release numbers from the supported major version.
+valid_version() {
+  [[ $1 =~ ^v?3\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+}
+
+# Validate a public hostname before embedding it in a Traefik rule or curl URL.
+valid_host() {
+  local label
+  local -a labels
+  [[ $1 == *.* && $1 != *. && $1 != *..* && ${#1} -lt 254 ]] || return 1
+  IFS=. read -r -a labels <<<"$1"
+  for label in "${labels[@]}"; do
+    [[ $label =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
+  done
+}
+
+# Populate only the stack's known inputs. Reject unconverted legacy stacks.
+load_config() {
+  local key value input=${1:-.env} stack=${2:-config-stack.yml}
+  [[ -f $input && -f $stack && ! -L $input && ! -L $stack ]] || fail missing
+  for key in TRAEFIK_MODE TRAEFIK_IMAGE_NAME TRAEFIK_IMAGE_VERSION ROOT_PATH_CONFIG ACME_EMAIL \
+    TRUSTED_PROXY_CIDR CATAPP_ENABLED DOMAIN CATAPP_URL TRAEFIK_DASHBOARD_ENABLED \
+    TRAEFIK_DASHBOARD_URL DASHBOARD_SECRET SMOKE_URL; do
+    value="$(read_env_value "$key" "$input")"
+    export "$key=$value"
+  done
+  [[ -n $TRAEFIK_MODE ]] || fail legacy
+  grep -q 'TRAEFIK_IMAGE_VERSION' "$stack" || fail legacy
+  valid_version "$TRAEFIK_IMAGE_VERSION" || fail invalid
+  [[ $TRAEFIK_IMAGE_NAME =~ ^[a-z0-9][a-z0-9./:_-]*$ ]] || fail invalid
+  case $TRAEFIK_MODE in
+    https)
+      [[ $ROOT_PATH_CONFIG == /* && $ROOT_PATH_CONFIG != / && $ACME_EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\.([^[:space:]@]+)$ ]] || fail invalid
+      grep -q -- '--entrypoints.https.address=' "$stack" || fail invalid ;;
+    http)
+      [[ $TRUSTED_PROXY_CIDR =~ ^[0-9A-Fa-f:.]+/[0-9]{1,3}$ && $TRUSTED_PROXY_CIDR != */0 ]] || fail invalid
+      grep -qi -- 'http.forwardedheaders.trustedips=' "$stack" || fail invalid ;;
+    *) fail invalid ;;
+  esac
+  [[ -z $SMOKE_URL || ( $SMOKE_URL == https://* && $SMOKE_URL != *@* ) ]] || fail invalid
+  stack_files=(-c "$stack")
+  case $CATAPP_ENABLED in
+    true)
+      valid_host "$DOMAIN" && valid_host "$CATAPP_URL" && [[ $DOMAIN != "$CATAPP_URL" ]] || fail invalid
+      stack_files+=(-c setup/stacks/catapp.yml)
+      if [[ $TRAEFIK_MODE == https ]]; then stack_files+=(-c setup/stacks/catapp-https.yml); fi ;;
+    false|'') ;;
+    *) fail invalid ;;
+  esac
+  case $TRAEFIK_DASHBOARD_ENABLED in
+    true)
+      valid_host "$TRAEFIK_DASHBOARD_URL" && [[ $DASHBOARD_SECRET =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail invalid
+      [[ $TRAEFIK_DASHBOARD_URL != "$DOMAIN" && $TRAEFIK_DASHBOARD_URL != "$CATAPP_URL" ]] || fail invalid
+      stack_files+=(-c setup/stacks/dashboard.yml -c "setup/stacks/dashboard-$TRAEFIK_MODE.yml") ;;
+    false|'') ;;
+    *) fail invalid ;;
+  esac
+}
+
+# Prepare local ACME storage without truncating existing certificates.
+ensure_letsencrypt_files() {
+  local dir="$ROOT_PATH_CONFIG/letsencrypt"
+  [[ $TRAEFIK_MODE == https && ! -L $dir && ! -L $dir/acme.json ]] || fail invalid
+  mkdir -p -- "$dir"
+  chmod 700 -- "$dir"
+  if [[ ! -e $dir/acme.json ]]; then (set -C; : >"$dir/acme.json"); fi
+  [[ -f $dir/acme.json ]] || fail invalid
+  chmod 600 -- "$dir/acme.json"
+}

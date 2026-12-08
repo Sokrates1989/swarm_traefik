@@ -1,0 +1,37 @@
+# Temporary routing probes. Each response identifies the route that served it.
+services:
+  catapp:
+    image: mikesir87/cats:1.0
+    networks: [traefik]
+    deploy:
+      replicas: 1
+      labels:
+        io.swarm-traefik.setup: catapp
+        traefik.enable: "true"
+        traefik.constraint-label: traefik-public
+        traefik.swarm.network: traefik
+        traefik.http.routers.catapp.rule: "Host(`${DOMAIN:?Set DOMAIN}`) && (Path(`/catapp`) || PathPrefix(`/catapp/`))"
+        traefik.http.routers.catapp.priority: "1000"
+        traefik.http.routers.catapp.entrypoints: "${TRAEFIK_MODE}"
+        traefik.http.routers.catapp.service: catapp
+        traefik.http.routers.catapp.middlewares: catapp-strip,catapp-marker
+        traefik.http.middlewares.catapp-strip.stripprefix.prefixes: /catapp
+        traefik.http.middlewares.catapp-marker.headers.customresponseheaders.X-Traefik-Setup: path
+        traefik.http.services.catapp.loadbalancer.server.port: "5000"
+
+  catapp_subdomain:
+    image: mikesir87/cats:1.0
+    networks: [traefik]
+    deploy:
+      replicas: 1
+      labels:
+        io.swarm-traefik.setup: catapp
+        traefik.enable: "true"
+        traefik.constraint-label: traefik-public
+        traefik.swarm.network: traefik
+        traefik.http.routers.catapp-host.rule: "Host(`${CATAPP_URL:?Set CATAPP_URL}`)"
+        traefik.http.routers.catapp-host.entrypoints: "${TRAEFIK_MODE}"
+        traefik.http.routers.catapp-host.service: catapp-host
+        traefik.http.routers.catapp-host.middlewares: catapp-host-marker
+        traefik.http.middlewares.catapp-host-marker.headers.customresponseheaders.X-Traefik-Setup: host
+        traefik.http.services.catapp-host.loadbalancer.server.port: "5000"

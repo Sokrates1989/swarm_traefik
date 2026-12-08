@@ -1,81 +1,77 @@
 #!/bin/bash
+#
+# Render with the same Swarm loader and file list used by stack deploy.
+# No shell sourcing, Compose-only fields, broad pruning or second interpolation.
 
-# Guard: prevent loading this module multiple times
-if [[ -n "${TRAEFIK_DEPLOY_STACK_LOADED:-}" ]]; then
-  return
-fi
+# Render offline for review and verify the actual controller image and ping check.
+render_stack() {
+  # The ordered file list comes from load_config in config_builder.sh.
+  # shellcheck disable=SC2154
+  docker stack config "${stack_files[@]}" >"${work:?}/stack.yml"
+  grep -Fxq "    image: $TRAEFIK_IMAGE_NAME:$TRAEFIK_IMAGE_VERSION" "$work/stack.yml" || fail invalid
+  grep -q -- '--ping=true' "$work/stack.yml" || fail invalid
+  if grep -qi -- '--api.insecure=true' "$work/stack.yml"; then fail invalid; fi
+  cat "$work/stack.yml"
+}
 
-# deploy_stack
-# Deploys a Docker Swarm stack from the given compose file.
-# Notes:
-# - Renders the compose file through docker-compose/docker compose to resolve ${VAR} substitutions.
-# Arguments:
-# - $1: stack name
-# - $2: compose file path
-# - $3: env file path (optional)
+# Deploy the selected configuration and wait for every requested service.
 deploy_stack() {
-  local stack_name="$1"
-  local stack_file="$2"
-  local env_file="${3:-.env}"
-
-  if [ -z "$stack_name" ] || [ -z "$stack_file" ]; then
-    echo "❌ Missing stack name or stack file"
+  local service
+  render_stack >/dev/null
+  if [[ $CATAPP_ENABLED == true ]]; then find_demos; fi
+  if [[ $TRAEFIK_DASHBOARD_ENABLED == true ]]; then
+    docker secret inspect "$DASHBOARD_SECRET" >/dev/null
+  fi
+  if [[ $TRAEFIK_MODE == https ]]; then ensure_letsencrypt_files; fi
+  ensure_network
+  docker stack deploy --resolve-image changed "${stack_files[@]}" traefik
+  wait_service traefik_traefik "$TRAEFIK_IMAGE_NAME:$TRAEFIK_IMAGE_VERSION" || {
+    diagnose traefik_traefik
     return 1
+  }
+  if [[ $CATAPP_ENABLED == true ]]; then
+    for service in traefik_catapp traefik_catapp_subdomain; do
+      wait_service "$service" || { diagnose "$service"; return 1; }
+    done
   fi
-
-  if [ ! -f "$stack_file" ]; then
-    echo "❌ Stack file not found: $stack_file"
-    return 1
-  fi
-
-  local compose_cmd
-  if command -v docker-compose >/dev/null 2>&1; then
-    compose_cmd=(docker-compose)
-  elif docker compose version >/dev/null 2>&1; then
-    compose_cmd=(docker compose)
-  else
-    echo "❌ Neither docker-compose nor 'docker compose' is available"
-    return 1
-  fi
-
-  if [ -f "$env_file" ]; then
-    echo "Loading deploy variables from $env_file"
-    set -a
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set +a
-  fi
-  local compose_env_opt=()
-  if [ -f "$env_file" ] && "${compose_cmd[@]}" --help 2>/dev/null | grep -q -- '--env-file'; then
-    compose_env_opt=(--env-file "$env_file")
-  fi
-
-  echo ""
-  echo "🚀 Deploying stack '$stack_name' using $stack_file"
-  echo ""
-
-  docker stack deploy -c <("${compose_cmd[@]}" -f "$stack_file" "${compose_env_opt[@]}" config) "$stack_name"
+  docker stack services traefik
 }
 
-# remove_stack
-# Removes a Docker Swarm stack.
-# Arguments:
-# - $1: stack name
-remove_stack() {
-  local stack_name="$1"
-  if [ -z "$stack_name" ]; then
-    echo "❌ Missing stack name"
-    return 1
-  fi
-
-  echo ""
-  read -p "Remove stack '$stack_name'? (y/N): " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    echo "Cancelled."
-    return 0
-  fi
-
-  docker stack rm "$stack_name"
+# Check the public HTTPS response with normal certificate verification. Require
+# route-specific headers for Catapp and the authentication challenge for admin.
+probe() {
+  local url=$1 kind=$2 code attempts=${3:-20}
+  local headers="$work/headers"
+  while (( attempts-- > 0 )); do
+    if code="$(curl -sS --max-time 6 -D "$headers" -o /dev/null -w '%{http_code}' -- "$url")"; then
+      case $kind in
+        host|path)
+          if [[ $code == 2?? ]] && grep -Eiq "^X-Traefik-Setup: ${kind}[[:space:]]*$" "$headers"; then return 0; fi ;;
+        dashboard)
+          if [[ $code == 401 ]] && grep -Eiq '^WWW-Authenticate: Basic' "$headers"; then return 0; fi ;;
+        removed)
+          if [[ $code != 000 && $code != 5?? ]] && ! grep -qi '^X-Traefik-Setup:' "$headers"; then return 0; fi ;;
+        smoke) if [[ $code == 2?? ]]; then return 0; fi ;;
+      esac
+    fi
+    if (( attempts > 0 )); then sleep 3; fi
+  done
+  msg probe_failed "$kind" >&2
+  return 1
 }
 
-TRAEFIK_DEPLOY_STACK_LOADED=1
+# Verify enabled public routes independently of Swarm replica counts.
+verify_routes() {
+  if [[ $CATAPP_ENABLED == true ]]; then
+    msg test_urls "$DOMAIN" "$CATAPP_URL"
+    probe "https://$DOMAIN/catapp/" path || return 1
+    probe "https://$CATAPP_URL/" host || return 1
+  fi
+  if [[ $TRAEFIK_DASHBOARD_ENABLED == true ]]; then
+    msg dashboard_url "$TRAEFIK_DASHBOARD_URL"
+    probe "https://$TRAEFIK_DASHBOARD_URL/dashboard/" dashboard || return 1
+    probe "https://$TRAEFIK_DASHBOARD_URL/api/overview" dashboard || return 1
+  fi
+  if [[ -n $SMOKE_URL ]]; then probe "$SMOKE_URL" smoke 4 || return 1; fi
+  msg verified
+}

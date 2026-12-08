@@ -1,0 +1,12 @@
+# Only the direct HTTPS controller issues certificates.
+services:
+  catapp:
+    deploy:
+      labels:
+        traefik.http.routers.catapp.tls: "true"
+        traefik.http.routers.catapp.tls.certresolver: le
+  catapp_subdomain:
+    deploy:
+      labels:
+        traefik.http.routers.catapp-host.tls: "true"
+        traefik.http.routers.catapp-host.tls.certresolver: le

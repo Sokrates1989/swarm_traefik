@@ -1,0 +1,7 @@
+# Only the configured TLS proxy may forward requests to the dashboard.
+services:
+  traefik:
+    deploy:
+      labels:
+        traefik.http.routers.traefik-dashboard.middlewares: dashboard-proxy,dashboard-auth
+        traefik.http.middlewares.dashboard-proxy.ipallowlist.sourcerange: "${TRUSTED_PROXY_CIDR:?Set TRUSTED_PROXY_CIDR}"

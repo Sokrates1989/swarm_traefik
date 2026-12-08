@@ -1,5 +1,17 @@
+# Copy to config-stack.yml. The wizard adds optional routes as stack overlays.
 services:
   traefik:
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     image: "${TRAEFIK_IMAGE_NAME:-traefik}:${TRAEFIK_IMAGE_VERSION:?Set TRAEFIK_IMAGE_VERSION in .env}"
     command:
       - --providers.swarm=true
@@ -8,6 +20,7 @@ services:
       - --providers.swarm.exposedbydefault=false
       - --providers.swarm.network=traefik
       - --entrypoints.http.address=:80
+      - "--entrypoints.http.forwardedheaders.trustedips=${TRUSTED_PROXY_CIDR:?Set TRUSTED_PROXY_CIDR in .env}"
       - --entrypoints.http.http.aliasheadersstrategy=reject
       - --entrypoints.http.http.encodedcharacters.allowencodedbackslash=false
       - --entrypoints.http.http.encodedcharacters.allowencodedhash=false
@@ -16,7 +29,8 @@ services:
       - --entrypoints.http.http.encodedcharacters.allowencodedquestionmark=false
       - --entrypoints.http.http.encodedcharacters.allowencodedsemicolon=false
       - --entrypoints.http.http.encodedcharacters.allowencodedslash=false
-      - --api.dashboard=false
+      - --ping=true
+      - "--api.dashboard=${TRAEFIK_DASHBOARD_ENABLED:-false}"
       - --api.insecure=false
       - --global.checknewversion=false
       - --global.sendanonymoususage=false

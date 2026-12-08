@@ -1,95 +1,32 @@
 #!/bin/bash
+#
+# Offer first-run setup or the day-to-day operations for this checkout.
 
-# Guard: prevent loading this module multiple times
-if [[ -n "${TRAEFIK_MENU_HANDLERS_LOADED:-}" ]]; then
-  return
-fi
-
-# show_main_menu
-# Main interactive menu loop.
+# Keep failed actions recoverable and allow an operator to quit on EOF.
 show_main_menu() {
-  local stack_name="traefik"
-
+  local choice command
+  if [[ ! -e .env && ! -e config-stack.yml ]]; then
+    if confirm first; then bash ./quick-start.sh setup || msg stopped; fi
+  fi
   while true; do
-    echo "Choose an option:"
-    echo "1) Deploy (HTTPS)"
-    echo "2) Deploy (HTTP only)"
-    echo "3) Show stack status"
-    echo "4) View service logs"
-    echo "5) Remove stack"
-    echo "6) Ensure letsencrypt/acme.json"
-    echo "7) Ensure overlay network 'traefik' exists"
-    echo "8) Exit"
-    echo ""
-
-    read -r -p "Your choice (1-8): " choice
-
-    case "$choice" in
-      1)
-        ensure_letsencrypt_files ".env" || continue
-        deploy_stack "$stack_name" "config-stack.yml" ".env"
-        ;;
-      2)
-        deploy_stack "$stack_name" "config-stack-no-https.yaml" ".env"
-        ;;
-      3)
-        echo ""
-        docker stack services "$stack_name" 2>/dev/null || echo "Stack not found or not running"
-        ;;
-      4)
-        echo ""
-        echo "Service Logs"
-        echo "1) traefik"
-        echo "2) All (tail)"
-        echo "3) Back"
-        echo ""
-        read -r -p "Select (1-3): " log_choice
-        case "$log_choice" in
-          1) docker service logs -f "${stack_name}_traefik" ;;
-          2)
-            services=$(docker service ls --filter "label=com.docker.stack.namespace=${stack_name}" --format '{{.Name}}' 2>/dev/null)
-            if [ -z "$services" ]; then
-              echo "No services found for stack: $stack_name"
-            else
-              for svc in $services; do
-                echo ""
-                echo "===== $svc ====="
-                docker service logs --tail 50 "$svc" 2>/dev/null || true
-              done
-            fi
-            ;;
-          3) ;;
-          *) echo "Invalid choice" ;;
-        esac
-        ;;
-      5)
-        remove_stack "$stack_name"
-        ;;
-      6)
-        ensure_letsencrypt_files ".env"
-        ;;
-      7)
-        echo ""
-        if docker network inspect traefik >/dev/null 2>&1; then
-          echo "✅ Network 'traefik' exists"
-        else
-          read -r -p "Create overlay network 'traefik' now? (Y/n): " create_net
-          if [[ ! "$create_net" =~ ^[Nn]$ ]]; then
-            docker network create --driver overlay traefik
-          fi
-        fi
-        ;;
-      8)
-        echo "Goodbye!"
-        exit 0
-        ;;
-      *)
-        echo "Invalid choice"
-        ;;
+    if [[ -f .env ]]; then
+      msg summary "$(read_env_value TRAEFIK_MODE)" "$(read_env_value TRAEFIK_IMAGE_NAME)" "$(read_env_value TRAEFIK_IMAGE_VERSION)"
+    fi
+    choice="$(ask menu)" || return 0
+    case $choice in
+      1) command=setup ;;
+      2) command=deploy ;;
+      3) command=update ;;
+      4) command=rollback ;;
+      5) command=status ;;
+      6) command=logs ;;
+      7) command=dashboard ;;
+      8) command=cleanup ;;
+      9) command=adopt ;;
+      network|acme|remove|render) command=$choice ;;
+      0|q|Q) return 0 ;;
+      *) msg usage; continue ;;
     esac
-
-    echo ""
+    bash ./quick-start.sh "$command" || msg stopped
   done
 }
-
-TRAEFIK_MENU_HANDLERS_LOADED=1

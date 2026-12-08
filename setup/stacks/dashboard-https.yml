@@ -1,0 +1,7 @@
+# Direct TLS uses the same resolver as application routers.
+services:
+  traefik:
+    deploy:
+      labels:
+        traefik.http.routers.traefik-dashboard.tls: "true"
+        traefik.http.routers.traefik-dashboard.tls.certresolver: le

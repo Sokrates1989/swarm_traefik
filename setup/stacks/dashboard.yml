@@ -1,0 +1,23 @@
+# Expose the API and UI on one authenticated host. No insecure API port.
+services:
+  traefik:
+    secrets:
+      - source: dashboard_users
+        target: dashboard_users
+    deploy:
+      labels:
+        traefik.enable: "true"
+        traefik.constraint-label: traefik-public
+        traefik.swarm.network: traefik
+        traefik.http.routers.traefik-dashboard.rule: "Host(`${TRAEFIK_DASHBOARD_URL:?Set TRAEFIK_DASHBOARD_URL}`) && (PathPrefix(`/dashboard/`) || PathPrefix(`/api/`))"
+        traefik.http.routers.traefik-dashboard.entrypoints: "${TRAEFIK_MODE}"
+        traefik.http.routers.traefik-dashboard.service: api@internal
+        traefik.http.routers.traefik-dashboard.middlewares: dashboard-auth
+        traefik.http.middlewares.dashboard-auth.basicauth.usersfile: /run/secrets/dashboard_users
+        # The Swarm provider needs a port even for api@internal.
+        traefik.http.services.traefik-dashboard.loadbalancer.server.port: "8080"
+
+secrets:
+  dashboard_users:
+    external: true
+    name: "${DASHBOARD_SECRET:?Set DASHBOARD_SECRET}"

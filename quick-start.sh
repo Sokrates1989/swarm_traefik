@@ -1,39 +1,35 @@
 #!/bin/bash
 #
-# quick-start.sh
-#
-# Quick start tool for swarm-traefik.
-#
+# Manage this checkout's Traefik stack. Each menu action runs in a fresh
+# process so failed deployments stop immediately without closing the menu.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+work="$(mktemp -d .traefik-tmp.XXXXXXXX)"
+trap 'rm -rf -- "$work"' EXIT
+for module in ui config_builder docker_helpers deploy-stack wizard update menu_handlers; do
+  # shellcheck source=/dev/null
+  source "setup/modules/$module.sh"
+done
 
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SETUP_DIR="${SCRIPT_DIR}/setup"
-MODULE_DIR="${SETUP_DIR}/modules"
-
-# Source modules
-source "${MODULE_DIR}/docker_helpers.sh"
-source "${MODULE_DIR}/config_builder.sh"
-source "${MODULE_DIR}/deploy-stack.sh"
-source "${MODULE_DIR}/menu_handlers.sh"
-
-echo "🔍 Swarm Traefik - Quick Start"
-echo "=============================="
-echo ""
-
-if ! check_docker_swarm; then
-  exit 1
-fi
-
-echo ""
-if ! check_docker_compose; then
-  exit 1
-fi
-
-echo ""
-if ! ensure_env_file ".env" ".env.template"; then
-  exit 1
-fi
-
-echo ""
-show_main_menu
+action=${1:-menu}
+case $action in
+  help|-h|--help) msg usage; exit 0 ;;
+  render) load_config; render_stack; exit 0 ;;
+  menu) show_main_menu; exit 0 ;;
+esac
+check_manager
+case $action in
+  setup|adopt) setup_wizard "$action" ;;
+  deploy) load_config; confirm_target; deploy_stack; verify_routes ;;
+  update) update_version "${2:-}" ;;
+  rollback) revert_update ;;
+  dashboard) load_config; confirm_target; configure_dashboard; deploy_stack; verify_routes ;;
+  cleanup) load_config; confirm_target; finish_setup ;;
+  status) docker stack services traefik; docker service ps traefik_traefik ;;
+  logs) docker service logs --tail 60 traefik_traefik ;;
+  network) ensure_network ;;
+  acme) load_config; ensure_letsencrypt_files ;;
+  remove) confirm remove && docker stack rm traefik ;;
+  *) msg usage >&2; exit 2 ;;
+esac

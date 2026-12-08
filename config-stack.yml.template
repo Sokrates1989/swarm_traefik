@@ -1,5 +1,17 @@
+# Copy to config-stack.yml. The wizard adds optional routes as stack overlays.
 services:
   traefik:
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     image: "${TRAEFIK_IMAGE_NAME:-traefik}:${TRAEFIK_IMAGE_VERSION:?Set TRAEFIK_IMAGE_VERSION in .env}"
     command:
       - --providers.swarm=true
@@ -31,7 +43,8 @@ services:
       - "--certificatesresolvers.le.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env}"
       - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.le.acme.tlschallenge=true
-      - --api.dashboard=false
+      - --ping=true
+      - "--api.dashboard=${TRAEFIK_DASHBOARD_ENABLED:-false}"
       - --api.insecure=false
       - --global.checknewversion=false
       - --global.sendanonymoususage=false

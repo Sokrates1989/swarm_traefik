@@ -1,8 +1,14 @@
 # Ignore certificates, encryption details and acme.json.
 letsencrypt/*
 
-# Ignore config file.
+# Local inputs, private backups and certificate stores.
 .env
+/config-stack.yml
+/config-stack-no-https.yaml
+/.traefik-backups/
+/.traefik-tmp.*
+/config/letsencrypt/
+/traefik-public-certificates/
 
 # Keep .gitkeep files to ensure that the empty folder should be created/ exists.
 !letsencrypt/.gitkeep
