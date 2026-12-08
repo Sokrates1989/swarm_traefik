@@ -44,6 +44,23 @@ revert_update() {
   verify_routes
 }
 
+# Select a release without changing the stack. Accept a typed tag as a
+# shortcut and return an empty result for Back or end of input.
+choose_version() {
+  local choice
+  while choice="$(ask request_version "$1")"; do
+    case $choice in
+      0|q|Q) return 0 ;;
+      1|latest|'') printf 'latest'; return 0 ;;
+      2)
+        choice="$(ask version_tag)" || return 0
+        case $choice in 0|q|Q|'') return 0 ;; esac ;;
+    esac
+    if valid_version "$choice"; then printf '%s' "$choice"; return 0; fi
+    msg version_invalid >&2
+  done
+}
+
 # On failed service update, convergence or HTTPS acceptance, recover the actual
 # prior service reference. A failed rollback is reported separately for repair.
 update_version() {
@@ -54,7 +71,8 @@ update_version() {
   state="$(update_state traefik_traefik)"
   [[ $state =~ ^(none|completed|rollback_completed)$ && ${old%@*} == "$TRAEFIK_IMAGE_NAME:$TRAEFIK_IMAGE_VERSION" ]] || fail drift
   if [[ -z $version ]]; then
-    version="$(ask request_version "$old")"
+    version="$(choose_version "$old")"
+    [[ -n $version ]] || return 0
   fi
   if [[ $version == latest ]]; then version="$(latest_version)" || fail release_failed; fi
   valid_version "$version" || fail invalid

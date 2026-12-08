@@ -9,6 +9,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 export REAL_DOCKER
 REAL_DOCKER="$(command -v docker)"
 unset DOCKER_HOST
+export TRAEFIK_LANG=en
 mkdir "$tmp/bin" "$tmp/site"
 cp -R setup quick-start.sh ./*.template "$tmp/site/"
 cd "$tmp/site"
@@ -40,7 +41,8 @@ case "$*" in
   'service ls '*) printf 'traefik_traefik 1/1\ntraefik_catapp 1/1\ntraefik_catapp_subdomain 1/1\n' ;;
   'ps -q '*) echo healthy ;;
   'service rm traefik_catapp traefik_catapp_subdomain') rm demos ;;
-  'service ps '*) ;;
+  'service ps '*) echo 'fixture tasks' ;;
+  'service logs --tail 60 traefik_traefik') echo 'fixture logs' ;;
   'service update '*)
     cp live previous
     if [[ ${FAULT:-} == automatic ]]; then echo rollback_completed >state; exit 0; fi
@@ -74,10 +76,32 @@ printf '#!/bin/sh\necho admin:fixture\n' >"$tmp/bin/htpasswd"
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/sleep"
 chmod +x "$tmp"/bin/*
 
-# Stop before cleanup if the operator cannot see both routes.
-if printf 'https\n%s\nops@example.test\n\nexample.test\n\ny\ny\nn\n' "$tmp/data" | bash quick-start.sh setup; then exit 1; fi
+# A new checkout shows the entire menu before asking any setup questions.
+# Neither help, invalid input nor EOF may create config or contact Docker.
+[[ -x ./quick-start.sh ]]
+./quick-start.sh </dev/null >menu 2>&1
+for number in {0..13}; do grep -Eq "^[ ]*$number\\)" menu; done
+grep -Fq '1) Install Traefik' menu
+grep -Fq '2) Update Traefik' menu
+printf 'invalid\n?\n0\n' | ./quick-start.sh >menu 2>&1
+grep -q 'Unknown choice' menu
+grep -q '^Usage:' menu
+TRAEFIK_LANG=de ./quick-start.sh <<<q >menu 2>&1
+grep -Fq '1) Traefik installieren' menu
+[[ ! -e calls && ! -e .env && ! -e config-stack.yml ]]
+
+# Start installation by number. A rejected browser check must leave the
+# demos running and return control to the menu for status and logs.
+printf '1\nhttps\n%s\nops@example.test\n\nexample.test\n\ny\ny\nn\n5\n6\n0\n' "$tmp/data" |
+  ./quick-start.sh >menu 2>&1
+grep -q 'Setup paused' menu
+grep -q 'fixture tasks' menu
+grep -q 'fixture logs' menu
+bash quick-start.sh status | grep -q 'fixture tasks'
+bash quick-start.sh logs | grep -q 'fixture logs'
 [[ -e demos && -f $tmp/data/letsencrypt/acme.json ]]
-if printf 'y\ny\n' | OWNER=other bash quick-start.sh cleanup; then exit 1; fi
+printf '8\ny\ny\n0\n' | OWNER=other ./quick-start.sh >menu 2>&1
+grep -q 'Cannot verify ownership' menu
 [[ -e demos ]]
 if grep -q '^service rm ' calls; then exit 1; fi
 printf 'preserve' >"$tmp/data/letsencrypt/acme.json"
@@ -93,9 +117,21 @@ for fault in automatic smoke; do
   grep -q '@sha256:old' live
 done
 [[ $(grep -c '^service rollback ' calls) == 1 ]]
-bash quick-start.sh update latest <<<y
+# Exercise Back, a bad version, a cancelled exact version, and the default
+# latest release. Only the last selection may reach docker service update.
+updates="$(grep -c '^service update ' calls)"
+printf '2\n0\n2\n2\nbroken\n2\n3.8.1\nn\n2\n\ny\n0\n' | ./quick-start.sh >menu 2>&1
+grep -q 'Choose 1 for the latest release' menu
+grep -q 'Target image:  traefik:3.8.1' menu
+grep -q 'Local configuration .*traefik:v3.8.1' menu
+[[ $(grep -c '^service update ' calls) == $((updates + 1)) ]]
 grep -q '^TRAEFIK_IMAGE_VERSION=v3.8.1$' .env
-bash quick-start.sh rollback <<<y
+printf '4\ny\n10\n11\n12\n13\nn\n0\n' | ./quick-start.sh >menu 2>&1
+grep -q 'Confirmed previous service image' menu
+grep -q '^Cancelled' menu
+if grep -q 'Action stopped' menu; then exit 1; fi
+grep -q '^services:' menu
+grep -q 'Remove the entire traefik stack' menu
 grep -q '^TRAEFIK_IMAGE_VERSION=3.7.12$' .env
 grep -q '@sha256:old' live
 if grep -Eq '^stack rm|--prune' calls; then exit 1; fi
@@ -104,9 +140,13 @@ if grep -Eq '^stack rm|--prune' calls; then exit 1; fi
 # services and avoid ACME entirely when adopting the new template.
 printf 'TRAEFIK_DASHBOARD_URL=old.example.test\n' >.env
 printf '      - --entrypoints.http.forwardedHeaders.trustedIPs=192.0.2.1/32\n' >config-stack.yml
-printf 'y\n\n\n\ny\ny\nn\n' | bash quick-start.sh adopt
+printf '9\ny\n\n\n\ny\ny\nn\n3\ny\n7\ny\nadmin.example.test\n0\n' |
+  ./quick-start.sh >menu 2>&1
+grep -q 'Existing custom stack detected' menu
+grep -q '^TRAEFIK_DASHBOARD_ENABLED=true' .env
+if grep -q 'Action stopped' menu; then exit 1; fi
 grep -q '^TRAEFIK_MODE=http$' .env
 grep -q '^TRAEFIK_IMAGE_VERSION=v3.8.1$' .env
 grep -q '^TRUSTED_PROXY_CIDR=192.0.2.1/32$' .env
 [[ ! -e demos ]]
-printf 'PASS: setup, pause, dashboard, cleanup, automatic and manual rollback, proxy adoption.\n'
+printf 'PASS: interactive menu, setup, status, logs, dashboard, cleanup, updates, rollback and proxy adoption.\n'
